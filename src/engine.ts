@@ -101,7 +101,7 @@ async function loadOpenCV():Promise<any>{
 function fitText(ctx:CanvasRenderingContext2D,text:string,boxW:number,boxH:number){
   const family='"Noto Sans Bengali","Noto Sans Devanagari",sans-serif';
   let size=Math.max(8,Math.min(boxH*.82,boxW*.62)); const maxW=Math.max(8,boxW*.94),maxH=Math.max(8,boxH*.94);
-  const words=text.split(/\\s+/); let lines:string[]=[];
+  const words=/\s/.test(text)?text.split(/\s+/):Array.from(text); let lines:string[]=[];
   while(size>=7){ctx.font='700 '+size+'px '+family;lines=[];let line='';
     for(const word of words){const next=line?line+' '+word:word;if(ctx.measureText(next).width>maxW&&line){lines.push(line);line=word;}else line=next;}
     if(line)lines.push(line);
