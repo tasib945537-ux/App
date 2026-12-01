@@ -7,7 +7,7 @@ const targets = [
   ['한국어', 'ko'], ['Español', 'es'], ['Français', 'fr'], ['العربية', 'ar']
 ];
 const ocrLanguages = [
-  ['English', 'eng'], ['Japanese (horizontal)', 'jpn'], ['Japanese (vertical manga)', 'jpn_vert'],
+  ['Auto detect', 'auto'], ['English', 'eng'], ['Japanese (horizontal)', 'jpn'], ['Japanese (vertical manga)', 'jpn_vert'],
   ['Korean', 'kor'], ['Chinese simplified', 'chi_sim'], ['Turkish', 'tur'],
   ['Spanish', 'spa'], ['French', 'fra'], ['German', 'deu']
 ];
@@ -16,7 +16,7 @@ export default function App() {
   const [pages, setPages] = useState<Page[]>([]);
   const [index, setIndex] = useState(0);
   const [target, setTarget] = useState('bn');
-  const [ocr, setOcr] = useState('jpn_vert');
+  const [ocr, setOcr] = useState('auto');
   const [status, setStatus] = useState('Upload manga pages to start.');
   const [busy, setBusy] = useState(false);
   const [pct, setPct] = useState(0);
@@ -76,6 +76,31 @@ export default function App() {
     } finally { setBusy(false); }
   }
 
+  async function translatePage() {
+    if (!page) return;
+    setBusy(true); setPct(0); setCleanupError('');
+    try {
+      setStatus('Detecting text and source language…');
+      const found = await detectText(page.file, ocr, setStatus);
+      if (!found.length) {
+        setPages(p => p.map((x, i) => i === index ? { ...x, regions: [] } : x));
+        setStatus('No text regions found. Try a clearer/cropped manga page or choose the source language manually.');
+        return;
+      }
+      setPages(p => p.map((x, i) => i === index ? { ...x, regions: found } : x));
+      const completed: Region[] = [];
+      for (let i = 0; i < found.length; i++) {
+        setStatus('Translating ' + (i + 1) + ' / ' + found.length + '…');
+        const translated = await translateText(found[i].text, target);
+        completed.push({ ...found[i], translated });
+        setPages(p => p.map((x, pi) => pi === index ? { ...x, regions: found.map(r => completed.find(done => done.id === r.id) || r) } : x));
+        setPct(Math.round((i + 1) / found.length * 100));
+      }
+      setStatus('Page translated. Check the image and edit any incorrect text on the right.');
+    } catch (error) {
+      setStatus((error instanceof Error ? error.message : String(error)) + ' You can retry; completed translations are kept.');
+    } finally { setBusy(false); }
+  }
   useEffect(() => {
     let cancelled = false;
     async function draw() {
@@ -132,11 +157,11 @@ export default function App() {
     </header>
     <main className="wrap">
       <section className="bar">
-        <label>OCR language <select value={ocr} onChange={e => setOcr(e.target.value)}>{ocrLanguages.map(([name, value]) => <option key={value} value={value}>{name}</option>)}</select></label>
+        <label>From language <select value={ocr} onChange={e => setOcr(e.target.value)}>{ocrLanguages.map(([name, value]) => <option key={value} value={value}>{name}</option>)}</select></label>
         <label>Translate to <select value={target} onChange={e => setTarget(e.target.value)}>{targets.map(([name, value]) => <option key={value} value={value}>{name}</option>)}</select></label>
         <button disabled={!page || busy} onClick={scan}>⌕ Detect text</button>
-        <button className="primary" disabled={!page || !page.regions.length || busy} onClick={translate}>✧ Translate</button>
-        <button disabled={!page || !page.regions.some(r => r.translated) || busy} onClick={exportPng}>↓ Export PNG</button>
+        <button className="primary" disabled={!page || !page.regions.length || busy} onClick={translatePage}>✧ Translate page</button>
+        <button disabled={!page || !page.regions.some(r => r.translated) || busy} onClick={exportPng}>↓ Export image</button>
         <button onClick={() => setShow(v => !v)}>{show ? 'Original image' : 'Show translation'}</button>
         <label className="check"><input type="checkbox" checked={cleanup} onChange={e => setCleanup(e.target.checked)} /> Remove original text (inpainting)</label>
       </section>
@@ -155,7 +180,7 @@ export default function App() {
                 }
               }} />
               <canvas ref={canvas} aria-label="Translated manga page preview" />
-            </> : <div><h2>Upload manga pages</h2><p className="muted">Detect, translate, clean up, edit and export.</p>
+            </> : <div><h2>Upload manga pages</h2><p className="muted">Auto-detect source text, choose a target language, translate over the image.</p>
               <label className="upload">Choose images<input type="file" accept="image/*" multiple onChange={e => add(e.target.files)} /></label>
             </div>}
           </div>
@@ -170,12 +195,12 @@ export default function App() {
             <textarea aria-label="Original text" value={r.text} onChange={e => patch(r.id, { text: e.target.value })} />
             <textarea aria-label="Translated text" placeholder="Translated text" value={r.translated} onChange={e => patch(r.id, { translated: e.target.value })} />
           </article>)}
-          {page && !page.regions.length && <p className="muted">Tap Detect text to identify lettering.</p>}
+          {page && !page.regions.length && <p className="muted">Tap Detect text or Translate page to scan this page.</p>}
         </aside>
       </section>
       <section className="panel status">{busy ? '⏳ ' : ''}{status}
         <div className="progress"><i style={{ width: pct + '%' }} /></div>
-        <small>OCR and free translation depend on browser/device and public services. Inpainting uses OpenCV to estimate the background behind detected text; complex artwork may still need manual correction.</small>
+        <small>Auto source mode checks common manga scripts: English, Japanese, Korean and simplified Chinese. Public translation can be rate-limited. A full-screen reader screenshot may include UI text; crop to the manga page for best results.</small>
       </section>
     </main>
   </div>;
