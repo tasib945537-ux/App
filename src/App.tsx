@@ -23,6 +23,7 @@ export default function App() {
   const [show, setShow] = useState(true);
   const [cleanup, setCleanup] = useState(true);
   const [cleanupError, setCleanupError] = useState('');
+  const [imageReady, setImageReady] = useState(0);
   const img = useRef<HTMLImageElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const page = pages[index];
@@ -108,7 +109,7 @@ export default function App() {
     }
     if (img.current?.complete && img.current.naturalWidth) void draw();
     return () => { cancelled = true; };
-  }, [page?.url, page?.regions, show, cleanup]);
+  }, [page?.url, page?.regions, show, cleanup, imageReady]);
 
   async function exportPng() {
     if (!page || !img.current) return;
