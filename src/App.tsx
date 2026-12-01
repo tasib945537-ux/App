@@ -177,6 +177,7 @@ export default function App() {
                   canvas.current.width = img.current.naturalWidth;
                   canvas.current.height = img.current.naturalHeight;
                   canvas.current.getContext('2d')?.drawImage(img.current, 0, 0);
+                  setImageReady(v => v + 1);
                 }
               }} />
               <canvas ref={canvas} aria-label="Translated manga page preview" />
