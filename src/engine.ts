@@ -11,6 +11,8 @@ const OCR_LANGS: Record<string,string> = {
   jpn_vert: 'jpn_vert',
   kor: 'kor',
   chi_sim: 'chi_sim',
+  hin: 'hin',
+  ben: 'ben',
   tur: 'tur',
   spa: 'spa',
   fra: 'fra',
