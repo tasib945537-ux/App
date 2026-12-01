@@ -84,7 +84,7 @@ export default function App() {
     if (!textInput.trim() || textBusy) return;
     setTextBusy(true); setTextError(''); setTextOutput('');
     try {
-      setTextOutput(await translateText(textInput, target, 'auto', message => setTextError(message)));
+      setTextOutput(await translateText(textInput, target));
     } catch (error) {
       setTextError(error instanceof Error ? error.message : String(error));
     } finally { setTextBusy(false); }
