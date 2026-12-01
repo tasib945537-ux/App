@@ -5,7 +5,7 @@ let worker: Worker | null = null;
 let workerLang = '';
 
 const OCR_LANGS: Record<string,string> = {
-  auto: 'eng',
+  auto: 'eng+jpn_vert+kor+chi_sim',
   eng: 'eng',
   jpn: 'jpn',
   jpn_vert: 'jpn_vert',
@@ -18,7 +18,7 @@ const OCR_LANGS: Record<string,string> = {
 };
 
 export async function detectText(file:File, lang:string, progress:(s:string)=>void):Promise<Region[]> {
-  const model = OCR_LANGS[lang] || 'eng+jpn_vert+kor+chi_sim';
+  const model = OCR_LANGS[lang] || OCR_LANGS.auto;
   if (worker && workerLang !== model) { await worker.terminate(); worker=null; }
   if (!worker) {
     worker = await createWorker(model, 1, { logger:m => {
