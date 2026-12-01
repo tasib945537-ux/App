@@ -68,7 +68,7 @@ export default function App() {
       const completed: Region[] = [];
       for (let i = 0; i < found.length; i++) {
         setStatus('Translating manga text ' + (i + 1) + ' / ' + found.length + '…');
-        const translated = await translateText(found[i].text, target);
+        const translated = await translateText(found[i].text, target, source, setStatus);
         completed.push({ ...found[i], translated });
         setPages(p => p.map((x, pi) => pi === index
           ? { ...x, regions: found.map(r => completed.find(done => done.id === r.id) || r) } : x));
@@ -84,7 +84,7 @@ export default function App() {
     if (!textInput.trim() || textBusy) return;
     setTextBusy(true); setTextError(''); setTextOutput('');
     try {
-      setTextOutput(await translateText(textInput, target));
+      setTextOutput(await translateText(textInput, target, 'auto', message => setTextError(message)));
     } catch (error) {
       setTextError(error instanceof Error ? error.message : String(error));
     } finally { setTextBusy(false); }
@@ -142,11 +142,11 @@ export default function App() {
           <span className="mode-icon">▤</span><span className="mode-title">Manga Translator</span><span className="mode-desc">Choose manga pages from Gallery or take a photo.</span><span className="mode-action">Choose manga <b>→</b></span>
         </button>
       </div>
-      <p className="home-note">Supports Bangla, Hindi, English and more.</p>
+      <p className="home-note">Local AI model · No API key · No daily translation quota</p>
     </main>}
 
     {mode === 'text' && <main className="wrap workspace">
-      <div className="page-heading"><span className="eyebrow">TEXT TRANSLATOR</span><h1>Translate text</h1><p>Automatic source-language detection with your selected output language.</p></div>
+      <div className="page-heading"><span className="eyebrow">TEXT TRANSLATOR</span><h1>Translate text</h1><p>On-device AI translation. The first use downloads the model; later translations use the cached model.</p></div>
       <section className="language-bar">
         <span className="language-pill">Auto detect</span><span className="swap">→</span>
         <label>Translate to<select value={target} onChange={e => setTarget(e.target.value)}>{targets.map(([n,v]) => <option key={v} value={v}>{n}</option>)}</select></label>
