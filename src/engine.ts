@@ -59,40 +59,70 @@ export async function detectText(file:File, lang:string, progress:(s:string)=>vo
   }));
 }
 
-const sleep=(ms:number)=>new Promise(resolve=>setTimeout(resolve,ms));
-async function googleTranslate(text:string,target:string):Promise<string>{
-  const url=new URL('https://translate.googleapis.com/translate_a/single');
-  url.search=new URLSearchParams({client:'gtx',sl:'auto',tl:target,dt:'t',q:text}).toString();
-  const response=await fetch(url.toString());
-  if(!response.ok) throw new Error('Translation service returned '+response.status);
-  const data=await response.json();
-  const translated=Array.isArray(data?.[0])?data[0].map((part:any[])=>part?.[0]||'').join(''):'';
-  if(!translated.trim()) throw new Error('No translated text returned');
-  return translated;
+const MODEL_ID = 'Xenova/nllb-200-distilled-600M';
+type ModelProgress = (message:string)=>void;
+let translatorPromise: Promise<any> | null = null;
+const NLLB_CODES: Record<string,string> = {
+  eng:'eng_Latn', en:'eng_Latn',
+  jpn:'jpn_Jpan', jpn_vert:'jpn_Jpan', ja:'jpn_Jpan',
+  kor:'kor_Hang', ko:'kor_Hang',
+  chi_sim:'zho_Hans', zh:'zho_Hans',
+  hin:'hin_Deva', hi:'hin_Deva',
+  ben:'ben_Beng', bn:'ben_Beng',
+  spa:'spa_Latn', es:'spa_Latn',
+  fra:'fra_Latn', fr:'fra_Latn',
+  arb:'arb_Arab', ar:'arb_Arab'
+};
+function detectSourceCode(text:string):string {
+  if(/[\\u3040-\\u30ff\\u31f0-\\u31ff]/.test(text)) return 'jpn_Jpan';
+  if(/[\\uac00-\\ud7af]/.test(text)) return 'kor_Hang';
+  if(/[\\u4e00-\\u9fff]/.test(text)) return 'zho_Hans';
+  if(/[\\u0900-\\u097f]/.test(text)) return 'hin_Deva';
+  if(/[\\u0980-\\u09ff]/.test(text)) return 'ben_Beng';
+  if(/[\\u0600-\\u06ff]/.test(text)) return 'arb_Arab';
+  return 'eng_Latn';
 }
-async function myMemory(text:string,target:string):Promise<string>{
-  const params=new URLSearchParams({q:text,langpair:'autodetect|'+target});
-  const response=await fetch('https://api.mymemory.translated.net/get?'+params);
-  if(!response.ok) throw new Error('Fallback translation unavailable');
-  const data=await response.json();
-  if(data.responseStatus===200&&data.responseData?.translatedText) return data.responseData.translatedText;
-  throw new Error('Fallback translation unavailable');
-}
-export async function translateText(text:string,target:string):Promise<string>{
-  const q=text.trim(); if(!q) return '';
-  let lastError:unknown;
-  // Public translation endpoints do not require a user API key. Retry transient
-  // throttling/network failures, then fall back to MyMemory.
-  for(let attempt=0;attempt<3;attempt++){
-    try{
-      if(attempt>0) await sleep(450*attempt);
-      return await googleTranslate(q,target);
-    }catch(error){lastError=error;}
+async function getLocalTranslator(progress?:ModelProgress):Promise<any>{
+  if(!translatorPromise){
+    translatorPromise=(async()=>{
+      progress?.('Downloading local translation model (first use only)…');
+      const { pipeline, env } = await import('@huggingface/transformers');
+      env.allowLocalModels=false;
+      env.useBrowserCache=true;
+      const device = typeof navigator!=='undefined' && 'gpu' in navigator ? 'webgpu' : 'wasm';
+      return await pipeline('translation', MODEL_ID, {
+        dtype:'q8',
+        device,
+        progress_callback:(event:any)=>{
+          if(event?.status==='progress') progress?.('Downloading translation model… '+Math.round(event.progress||0)+'%');
+          else if(event?.status) progress?.('Preparing local AI: '+event.status);
+        }
+      } as any);
+    })().catch(error=>{translatorPromise=null;throw error;});
   }
-  try{return await myMemory(q,target);}
-  catch(error){
-    const reason=error instanceof Error?error.message:String(lastError||error);
-    throw new Error('Free translation services are temporarily unavailable. Please try again shortly. '+reason);
+  return translatorPromise;
+}
+export async function translateText(
+  text:string,
+  target:string,
+  source='auto',
+  progress?:ModelProgress
+):Promise<string>{
+  const q=text.trim(); if(!q) return '';
+  const src=NLLB_CODES[source] || (source==='auto'?detectSourceCode(q):'eng_Latn');
+  const tgt=NLLB_CODES[target] || 'ben_Beng';
+  if(src===tgt) return q;
+  try{
+    progress?.('Loading local translation engine…');
+    const translator=await getLocalTranslator(progress);
+    progress?.('Translating on this device…');
+    const output=await translator(q,{src_lang:src,tgt_lang:tgt});
+    const result=Array.isArray(output)?output[0]?.translation_text:'';
+    if(typeof result!=='string'||!result.trim()) throw new Error('The local model returned an empty translation.');
+    return result.trim();
+  }catch(error){
+    const detail=error instanceof Error?error.message:String(error);
+    throw new Error('Local AI could not translate this text. Check your internet connection for the first model download, then retry. '+detail);
   }
 }
 
