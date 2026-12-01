@@ -80,7 +80,20 @@ async function myMemory(text:string,target:string):Promise<string>{
 }
 export async function translateText(text:string,target:string):Promise<string>{
   const q=text.trim(); if(!q) return '';
-  try{return await googleTranslate(q,target);}catch{await sleep(300);return myMemory(q,target);}
+  let lastError:unknown;
+  // Public translation endpoints do not require a user API key. Retry transient
+  // throttling/network failures, then fall back to MyMemory.
+  for(let attempt=0;attempt<3;attempt++){
+    try{
+      if(attempt>0) await sleep(450*attempt);
+      return await googleTranslate(q,target);
+    }catch(error){lastError=error;}
+  }
+  try{return await myMemory(q,target);}
+  catch(error){
+    const reason=error instanceof Error?error.message:String(lastError||error);
+    throw new Error('Free translation services are temporarily unavailable. Please try again shortly. '+reason);
+  }
 }
 
 declare global { interface Window { cv?:any; } }
