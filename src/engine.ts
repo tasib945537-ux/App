@@ -5,7 +5,7 @@ let worker: Worker | null = null;
 let workerLang = '';
 
 const OCR_LANGS: Record<string,string> = {
-  auto: 'eng+jpn_vert+kor+chi_sim',
+  auto: 'eng',
   eng: 'eng',
   jpn: 'jpn',
   jpn_vert: 'jpn_vert',
@@ -31,10 +31,17 @@ export async function detectText(file:File, lang:string, progress:(s:string)=>vo
   const lines = result.data.lines || [];
   const imageWidth = (result.data as any).width || 1000;
   const imageHeight = (result.data as any).height || 1400;
-  const minArea = imageWidth * imageHeight * 0.000025;
+  const minArea = Math.max(55, imageWidth * imageHeight * 0.00005);
   const regions = lines.filter(line => {
     const w=line.bbox.x1-line.bbox.x0, h=line.bbox.y1-line.bbox.y0;
-    return line.text.trim().length > 1 && line.confidence >= 35 && w >= 12 && h >= 9 && w*h >= minArea;
+    const text = line.text.trim();
+    const letters = (text.match(/[\\p{L}]/gu) || []).length;
+    const usefulChars = (text.match(/[\\p{L}\\p{N}]/gu) || []).length;
+    const alphaRatio = usefulChars ? letters / usefulChars : 0;
+    // Drop tiny UI fragments, page numbers, punctuation and low-confidence OCR noise.
+    return text.length >= 3 && letters >= 2 && alphaRatio >= 0.45 &&
+      !/^\\d+[.,:;!?-]*$/.test(text) && line.confidence >= 58 &&
+      w >= 20 && h >= 11 && w*h >= minArea;
   }).map((line,i)=>({
     id:String(i), text:line.text.trim(), translated:'',
     x:line.bbox.x0, y:line.bbox.y0,
