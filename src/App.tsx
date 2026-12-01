@@ -49,7 +49,7 @@ export default function App() {
       const regions = await detectText(page.file, ocr, setStatus);
       setPages(p => p.map((x, i) => i === index ? { ...x, regions } : x));
       setStatus(regions.length
-        ? 'Detected ' + regions.length + ' text areas. Review OCR before translating.'
+        ? 'Detected ' + regions.length + ' text regions. Review OCR before translating.'
         : 'No text detected. Try another OCR language or a clearer image.');
     } catch (error) {
       setStatus(error instanceof Error ? error.message : String(error));
@@ -160,7 +160,7 @@ export default function App() {
         <label>From language <select value={ocr} onChange={e => setOcr(e.target.value)}>{ocrLanguages.map(([name, value]) => <option key={value} value={value}>{name}</option>)}</select></label>
         <label>Translate to <select value={target} onChange={e => setTarget(e.target.value)}>{targets.map(([name, value]) => <option key={value} value={value}>{name}</option>)}</select></label>
         <button disabled={!page || busy} onClick={scan}>⌕ Detect text</button>
-        <button className="primary" disabled={!page || !page.regions.length || busy} onClick={translatePage}>✧ Translate page</button>
+        <button className="primary" disabled={!page || busy} onClick={translatePage}>✧ Translate page</button>
         <button disabled={!page || !page.regions.some(r => r.translated) || busy} onClick={exportPng}>↓ Export image</button>
         <button onClick={() => setShow(v => !v)}>{show ? 'Original image' : 'Show translation'}</button>
         <label className="check"><input type="checkbox" checked={cleanup} onChange={e => setCleanup(e.target.checked)} /> Remove original text (inpainting)</label>
