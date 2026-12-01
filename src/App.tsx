@@ -1,10 +1,181 @@
-import{useRef,useState}from'react';import{detectText,translateText,type Region}from'./engine';
-type Page={file:File;url:string;regions:Region[]};
-const targets=[['বাংলা','bn'],['हिन्दी','hi'],['English','en'],['日本語','ja'],['한국어','ko'],['Español','es'],['Français','fr'],['العربية','ar']];
-export default function App(){const[pages,setPages]=useState<Page[]>([]),[index,setIndex]=useState(0),[target,setTarget]=useState('bn'),[ocr,setOcr]=useState('eng'),[status,setStatus]=useState('Upload manga images to start.'),[busy,setBusy]=useState(false),[pct,setPct]=useState(0),[show,setShow]=useState(true);const img=useRef<HTMLImageElement>(null);const page=pages[index];
-function add(files:FileList|null){if(!files)return;const list=Array.from(files).filter(f=>f.type.startsWith('image/')).map(file=>({file,url:URL.createObjectURL(file),regions:[]}));setPages(p=>[...p,...list]);setIndex(p=>p===0?0:p);setStatus(list.length+' page(s) added.');}
-function patch(id:string,v:Partial<Region>){setPages(p=>p.map((x,i)=>i===index?{...x,regions:x.regions.map(r=>r.id===id?{...r,...v}:r)}:x))}
-async function scan(){if(!page)return;setBusy(true);try{setStatus('Loading OCR engine…');const regions=await detectText(page.file,ocr,setStatus);setPages(p=>p.map((x,i)=>i===index?{...x,regions}:x));setStatus('Found '+regions.length+' text regions.');}catch(e){setStatus(String(e))}finally{setBusy(false)}}
-async function translate(){if(!page)return;setBusy(true);setPct(0);try{for(let i=0;i<page.regions.length;i++){setStatus('Translating '+(i+1)+' / '+page.regions.length);const value=await translateText(page.regions[i].text,target);patch(page.regions[i].id,{translated:value});setPct(Math.round((i+1)/page.regions.length*100));}setStatus('Translation complete. Please review the result.')}catch(e){setStatus(String(e))}finally{setBusy(false)}}
-async function exportPng(){if(!page||!img.current)return;setBusy(true);try{const im=img.current,c=document.createElement('canvas');c.width=im.naturalWidth;c.height=im.naturalHeight;const ctx=c.getContext('2d')!;ctx.drawImage(im,0,0);page.regions.forEach(r=>{if(!r.translated)return;const pad=3;ctx.fillStyle='rgba(255,255,255,.96)';ctx.fillRect(r.x-pad,r.y-pad,r.w+pad*2,r.h+pad*2);let fs=Math.max(10,Math.min(r.h*.72,r.w/(Math.max(3,r.translated.length)*.55)));ctx.font='700 '+fs+'px sans-serif';ctx.fillStyle='#111';ctx.textAlign='center';ctx.textBaseline='middle';const words=r.translated.split(/\\s+/);let lines:string[]=[],line='';for(const word of words){const t=line?line+' '+word:word;if(ctx.measureText(t).width>r.w+pad*2&&line){lines.push(line);line=word}else line=t}if(line)lines.push(line);lines.forEach((t,i)=>ctx.fillText(t,r.x+r.w/2,r.y+r.h/2+(i-(lines.length-1)/2)*fs*1.1,r.w+pad*2));});const a=document.createElement('a');a.href=c.toDataURL('image/png');a.download='anitranslate-'+(index+1)+'.png';a.click();setStatus('PNG downloaded.')}catch(e){setStatus(String(e))}finally{setBusy(false)}}
-return <div className="app"><header><div><h1>✦ AniTranslate</h1><small>Free manga image translator · No Gemini API</small></div><label className="upload">＋ Add manga pages<input type="file" accept="image/*" multiple onChange={e=>add(e.target.files)}/></label></header><main className="wrap"><section className="bar"><label>OCR language <select value={ocr} onChange={e=>setOcr(e.target.value)}>{[['English','eng'],['Japanese','jpn'],['Turkish','tur'],['Korean','kor'],['Chinese','chi_sim'],['Spanish','spa'],['French','fra'],['German','deu']].map(([n,v])=><option value={v}>{n}</option>)}</select></label><label>Translate to <select value={target} onChange={e=>setTarget(e.target.value)}>{targets.map(([n,v])=><option value={v}>{n}</option>)}</select></label><button disabled={!page||busy} onClick={scan}>⌕ Detect text</button><button className="primary" disabled={!page||!page.regions.length||busy} onClick={translate}>✧ Translate</button><button disabled={!page||!page.regions.some(r=>r.translated)||busy} onClick={exportPng}>↓ Export PNG</button><button onClick={()=>setShow(!show)}>{show?'Hide':'Show'} translation</button></section><div className="thumbs">{pages.map((p,i)=><button onClick={()=>setIndex(i)}><img className={i===index?'active':''} src={p.url}/><small>{i+1}</small></button>)}</div><section className="layout"><div className="panel"><div className="stage">{page?<><img ref={img} src={page.url}/>{show&&page.regions.map(r=>r.translated&&<div className="overlay" style={{left:(r.x/(img.current?.naturalWidth||1)*100)+'%',top:(r.y/(img.current?.naturalHeight||1)*100)+'%',width:(r.w/(img.current?.naturalWidth||1)*100)+'%',height:(r.h/(img.current?.naturalHeight||1)*100)+'%'}}>{r.translated}</div>)}</>:<div><h2>Upload manga pages</h2><p className="muted">Detect text, translate, edit, preview and export.</p><label className="upload">Choose images<input type="file" accept="image/*" multiple onChange={e=>add(e.target.files)}/></label></div>}</div><div className="bar"><button disabled={index===0} onClick={()=>setIndex(index-1)}>← Previous</button><span>{pages.length?index+1+' / '+pages.length:'No pages'}</span><button disabled={index>=pages.length-1} onClick={()=>setIndex(index+1)}>Next →</button></div></div><aside className="panel regions"><h3>OCR & translation editor</h3>{page?.regions.map(r=><article><small>Confidence {Math.round(r.confidence)}%</small><textarea aria-label="Original text" value={r.text} onChange={e=>patch(r.id,{text:e.target.value})}/><textarea aria-label="Translated text" placeholder="Translated text" value={r.translated} onChange={e=>patch(r.id,{translated:e.target.value})}/></article>)}{page&&!page.regions.length&&<p className="muted">Tap Detect text to identify lettering.</p>}</aside></section><section className="panel status">{busy?'⏳ ':''}{status}<div className="progress"><i style={{width:pct+'%'}}/></div><small>Note: Public free translation servers can be slow or unavailable. Background cleanup is not yet full Lens-quality inpainting; check translated images before use.</small></section></main></div>}
+import { useEffect, useRef, useState } from 'react';
+import { detectText, translateText, renderTranslatedPage, type Region } from './engine';
+
+type Page = { file: File; url: string; regions: Region[] };
+const targets = [
+  ['বাংলা', 'bn'], ['हिन्दी', 'hi'], ['English', 'en'], ['日本語', 'ja'],
+  ['한국어', 'ko'], ['Español', 'es'], ['Français', 'fr'], ['العربية', 'ar']
+];
+const ocrLanguages = [
+  ['English', 'eng'], ['Japanese (horizontal)', 'jpn'], ['Japanese (vertical manga)', 'jpn_vert'],
+  ['Korean', 'kor'], ['Chinese simplified', 'chi_sim'], ['Turkish', 'tur'],
+  ['Spanish', 'spa'], ['French', 'fra'], ['German', 'deu']
+];
+
+export default function App() {
+  const [pages, setPages] = useState<Page[]>([]);
+  const [index, setIndex] = useState(0);
+  const [target, setTarget] = useState('bn');
+  const [ocr, setOcr] = useState('jpn_vert');
+  const [status, setStatus] = useState('Upload manga pages to start.');
+  const [busy, setBusy] = useState(false);
+  const [pct, setPct] = useState(0);
+  const [show, setShow] = useState(true);
+  const [cleanup, setCleanup] = useState(true);
+  const [cleanupError, setCleanupError] = useState('');
+  const img = useRef<HTMLImageElement>(null);
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const page = pages[index];
+
+  function add(files: FileList | null) {
+    if (!files) return;
+    const list = Array.from(files).filter(f => f.type.startsWith('image/'))
+      .map(file => ({ file, url: URL.createObjectURL(file), regions: [] as Region[] }));
+    setPages(p => [...p, ...list]);
+    setStatus(list.length + ' page(s) added.');
+  }
+
+  function patch(id: string, value: Partial<Region>) {
+    setPages(p => p.map((x, i) => i === index
+      ? { ...x, regions: x.regions.map(r => r.id === id ? { ...r, ...value } : r) } : x));
+  }
+
+  async function scan() {
+    if (!page) return;
+    setBusy(true); setPct(0); setCleanupError('');
+    try {
+      setStatus('Loading OCR engine…');
+      const regions = await detectText(page.file, ocr, setStatus);
+      setPages(p => p.map((x, i) => i === index ? { ...x, regions } : x));
+      setStatus(regions.length
+        ? 'Detected ' + regions.length + ' text areas. Review OCR before translating.'
+        : 'No text detected. Try another OCR language or a clearer image.');
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : String(error));
+    } finally { setBusy(false); }
+  }
+
+  async function translate() {
+    if (!page || !page.regions.length) return;
+    setBusy(true); setPct(0);
+    try {
+      const snapshot = page.regions;
+      for (let i = 0; i < snapshot.length; i++) {
+        if (!snapshot[i].text.trim()) continue;
+        setStatus('Translating text ' + (i + 1) + ' / ' + snapshot.length + '…');
+        const value = await translateText(snapshot[i].text, target);
+        setPages(p => p.map((x, pi) => pi === index
+          ? { ...x, regions: x.regions.map(r => r.id === snapshot[i].id ? { ...r, translated: value } : r) } : x));
+        setPct(Math.round(((i + 1) / snapshot.length) * 100));
+      }
+      setStatus('Translation finished. Check the text and image preview.');
+    } catch (error) {
+      setStatus((error instanceof Error ? error.message : String(error)) +
+        ' You can retry; completed text is kept.');
+    } finally { setBusy(false); }
+  }
+
+  useEffect(() => {
+    let cancelled = false;
+    async function draw() {
+      if (!page || !img.current || !canvas.current) return;
+      if (!show) {
+        const ctx = canvas.current.getContext('2d');
+        canvas.current.width = img.current.naturalWidth;
+        canvas.current.height = img.current.naturalHeight;
+        ctx?.drawImage(img.current, 0, 0);
+        return;
+      }
+      try {
+        const rendered = await renderTranslatedPage(img.current, page.regions, cleanup);
+        if (!cancelled && canvas.current) {
+          canvas.current.width = rendered.width;
+          canvas.current.height = rendered.height;
+          canvas.current.getContext('2d')?.drawImage(rendered, 0, 0);
+          setCleanupError('');
+        }
+      } catch (error) {
+        if (!cancelled) {
+          setCleanupError(error instanceof Error ? error.message : String(error));
+          const ctx = canvas.current?.getContext('2d');
+          if (ctx && img.current) {
+            canvas.current!.width = img.current.naturalWidth;
+            canvas.current!.height = img.current.naturalHeight;
+            ctx.drawImage(img.current, 0, 0);
+          }
+        }
+      }
+    }
+    if (img.current?.complete && img.current.naturalWidth) void draw();
+    return () => { cancelled = true; };
+  }, [page?.url, page?.regions, show, cleanup]);
+
+  async function exportPng() {
+    if (!page || !img.current) return;
+    setBusy(true);
+    try {
+      const rendered = await renderTranslatedPage(img.current, page.regions, cleanup);
+      const a = document.createElement('a');
+      a.href = rendered.toDataURL('image/png');
+      a.download = 'anitranslate-' + (index + 1) + '.png';
+      a.click();
+      setStatus('Translated page exported as PNG.');
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : String(error));
+    } finally { setBusy(false); }
+  }
+
+  return <div className="app">
+    <header><div><h1>✦ AniTranslate</h1><small>Free manga image translator · No Gemini API</small></div>
+      <label className="upload">＋ Add manga pages<input type="file" accept="image/*" multiple onChange={e => add(e.target.files)} /></label>
+    </header>
+    <main className="wrap">
+      <section className="bar">
+        <label>OCR language <select value={ocr} onChange={e => setOcr(e.target.value)}>{ocrLanguages.map(([name, value]) => <option key={value} value={value}>{name}</option>)}</select></label>
+        <label>Translate to <select value={target} onChange={e => setTarget(e.target.value)}>{targets.map(([name, value]) => <option key={value} value={value}>{name}</option>)}</select></label>
+        <button disabled={!page || busy} onClick={scan}>⌕ Detect text</button>
+        <button className="primary" disabled={!page || !page.regions.length || busy} onClick={translate}>✧ Translate</button>
+        <button disabled={!page || !page.regions.some(r => r.translated) || busy} onClick={exportPng}>↓ Export PNG</button>
+        <button onClick={() => setShow(v => !v)}>{show ? 'Original image' : 'Show translation'}</button>
+        <label className="check"><input type="checkbox" checked={cleanup} onChange={e => setCleanup(e.target.checked)} /> Remove original text (inpainting)</label>
+      </section>
+      <div className="thumbs">{pages.map((p, i) => <button key={p.url} onClick={() => setIndex(i)}>
+        <img className={i === index ? 'active' : ''} src={p.url} alt={'Page ' + (i + 1)} /><small>{i + 1}</small>
+      </button>)}</div>
+      <section className="layout">
+        <div className="panel">
+          <div className="stage">
+            {page ? <>
+              <img ref={img} src={page.url} alt="" className="source-image" onLoad={() => {
+                if (canvas.current && img.current) {
+                  canvas.current.width = img.current.naturalWidth;
+                  canvas.current.height = img.current.naturalHeight;
+                  canvas.current.getContext('2d')?.drawImage(img.current, 0, 0);
+                }
+              }} />
+              <canvas ref={canvas} aria-label="Translated manga page preview" />
+            </> : <div><h2>Upload manga pages</h2><p className="muted">Detect, translate, clean up, edit and export.</p>
+              <label className="upload">Choose images<input type="file" accept="image/*" multiple onChange={e => add(e.target.files)} /></label>
+            </div>}
+          </div>
+          <div className="bar"><button disabled={index === 0} onClick={() => setIndex(index - 1)}>← Previous</button>
+            <span>{pages.length ? index + 1 + ' / ' + pages.length : 'No pages'}</span>
+            <button disabled={index >= pages.length - 1} onClick={() => setIndex(index + 1)}>Next →</button>
+          </div>
+          {cleanupError && <p className="warning">{cleanupError} The original page is preserved; try again or turn off cleanup.</p>}
+        </div>
+        <aside className="panel regions"><h3>OCR & translation editor</h3>
+          {page?.regions.map(r => <article key={r.id}><small>OCR confidence {Math.round(r.confidence)}%</small>
+            <textarea aria-label="Original text" value={r.text} onChange={e => patch(r.id, { text: e.target.value })} />
+            <textarea aria-label="Translated text" placeholder="Translated text" value={r.translated} onChange={e => patch(r.id, { translated: e.target.value })} />
+          </article>)}
+          {page && !page.regions.length && <p className="muted">Tap Detect text to identify lettering.</p>}
+        </aside>
+      </section>
+      <section className="panel status">{busy ? '⏳ ' : ''}{status}
+        <div className="progress"><i style={{ width: pct + '%' }} /></div>
+        <small>OCR and free translation depend on browser/device and public services. Inpainting uses OpenCV to estimate the background behind detected text; complex artwork may still need manual correction.</small>
+      </section>
+    </main>
+  </div>;
+}
