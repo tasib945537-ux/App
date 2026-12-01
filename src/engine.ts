@@ -35,12 +35,12 @@ export async function detectText(file:File, lang:string, progress:(s:string)=>vo
   const regions = lines.filter(line => {
     const w=line.bbox.x1-line.bbox.x0, h=line.bbox.y1-line.bbox.y0;
     const text = line.text.trim();
-    const letters = (text.match(/[\\p{L}]/gu) || []).length;
-    const usefulChars = (text.match(/[\\p{L}\\p{N}]/gu) || []).length;
+    const letters = (text.match(/[\p{L}]/gu) || []).length;
+    const usefulChars = (text.match(/[\p{L}\p{N}]/gu) || []).length;
     const alphaRatio = usefulChars ? letters / usefulChars : 0;
     // Drop tiny UI fragments, page numbers, punctuation and low-confidence OCR noise.
     return text.length >= 3 && letters >= 2 && alphaRatio >= 0.45 &&
-      !/^\\d+[.,:;!?-]*$/.test(text) && line.confidence >= 58 &&
+      !/^\d+[.,:;!?-]*$/.test(text) && line.confidence >= 58 &&
       w >= 20 && h >= 11 && w*h >= minArea;
   }).map((line,i)=>({
     id:String(i), text:line.text.trim(), translated:'',
